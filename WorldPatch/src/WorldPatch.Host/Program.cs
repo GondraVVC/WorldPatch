@@ -2,10 +2,13 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.Google;
 using Microsoft.AspNetCore.Authentication.MicrosoftAccount;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Options;
 using WorldPatch.Application;
 using WorldPatch.Application.Users;
 using WorldPatch.Infrastructure;
 using WorldPatch.Infrastructure.Data;
+using WorldPatch.Infrastructure.Images;
 using WorldPatch.Infrastructure.Migrations;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -124,6 +127,17 @@ app.UseExceptionHandler();
 app.UseStatusCodePages();
 
 app.UseHttpsRedirection();
+
+// Serve uploaded issue images from local disk under the configured request
+// path. Images are already sanitized (EXIF/GPS stripped) before being
+// written to disk, so they are safe to serve publicly.
+var imageStorageOptions = app.Services.GetRequiredService<IOptions<ImageStorageOptions>>().Value;
+Directory.CreateDirectory(imageStorageOptions.RootPath);
+app.UseStaticFiles(new StaticFileOptions
+{
+    FileProvider = new PhysicalFileProvider(Path.GetFullPath(imageStorageOptions.RootPath)),
+    RequestPath = imageStorageOptions.RequestPath,
+});
 
 app.UseAuthentication();
 app.UseAuthorization();

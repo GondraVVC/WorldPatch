@@ -1,9 +1,13 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using WorldPatch.Application.Categories;
+using WorldPatch.Application.Images;
+using WorldPatch.Application.Issues;
 using WorldPatch.Application.Users;
 using WorldPatch.Infrastructure.Categories;
 using WorldPatch.Infrastructure.Data;
+using WorldPatch.Infrastructure.Images;
+using WorldPatch.Infrastructure.Issues;
 using WorldPatch.Infrastructure.Users;
 
 namespace WorldPatch.Infrastructure;
@@ -20,10 +24,15 @@ public static class InfrastructureServiceCollectionExtensions
     {
  services.Configure<SqlServerOptions>(
      configuration.GetSection(SqlServerOptions.SectionName));
+        services.Configure<ImageStorageOptions>(
+     configuration.GetSection(ImageStorageOptions.SectionName));
 
  services.AddSingleton<ISqlConnectionFactory, SqlConnectionFactory>();
  services.AddScoped<ICategoryRepository, CategoryRepository>();
  services.AddScoped<IUserRepository, UserRepository>();
+ services.AddScoped<IIssueRepository, IssueRepository>();
+        services.AddScoped<IIssueImageRepository, IssueImageRepository>();
+        services.AddSingleton<IImageStorage, LocalDiskImageStorage>();
 
  return services;
     }

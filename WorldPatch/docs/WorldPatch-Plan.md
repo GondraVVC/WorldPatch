@@ -47,11 +47,17 @@ Solo part-time developer; initial Belgrade public-space pilot; web-first, Androi
   ```
 
 ### M2 Reporting
-- [ ] Implement issue schema, category FK, spatial location, status fields, history and indexes.
-- [ ] Implement create/report validation and owner-only draft/pending edit rules.
+- [~] Implement issue schema, category FK, spatial location, status fields, history and indexes. (Done: schema, FK, split PublicationStatus/ResolutionStatus, StatusType/OldValue/NewValue/Reason history, indexes. Open: `geography` location + spatial index, `rowversion`.)
+- [x] Implement create/report validation and owner-only draft/pending edit rules.
 - [ ] Implement map pin and opt-in geolocation UI.
-- [ ] Add image upload limits, MIME/content verification, EXIF stripping and storage abstraction.
+- [x] Add image upload limits, MIME/content verification, EXIF stripping and storage abstraction.
 - [ ] Add nearby duplicate suggestions (nonblocking).
+
+### M2 implementation notes
+- Migrations: `0004_CreateIssues.sql`, `0005_CreateIssueImages.sql`, `0006_SplitIssueStatus.sql` (replaces single `Status` with `PublicationStatus` + `ResolutionStatus` per WP-014; backfills existing rows; history reshaped to `StatusType/OldValue/NewValue/Reason`).
+- Constants: `IssuePublicationStatus` (PendingReview/Published/Rejected/Hidden) and `IssueResolutionStatus` (Open/Acknowledged/InProgress/Resolved/Reopened). Editing and image upload allowed only while `PendingReview`.
+- Endpoints: `POST /api/v1/issues`, `PUT /api/v1/issues/{id}`, `POST|GET /api/v1/issues/{id}/images`.
+- Known gaps: `GET /{id}/images` and static image files lack owner/published visibility checks; no rate limiting or antiforgery yet.
 
 ### M3 Discovery
 - [ ] Implement paginated bounding-box query and category/status filters.

@@ -51,7 +51,9 @@ Prerequisites: .NET 8 SDK, SQL Server (LocalDB, Express, or a full instance).
 4. Run the host: `dotnet run --project src/WorldPatch.Host/WorldPatch.Host.csproj`. On startup it applies versioned SQL scripts from `database/migrations` via DbUp (embedded in the Infrastructure assembly) and seeds categories.
 5. Verify: `GET http://localhost:<port>/api/v1/categories` returns the seeded category list; `GET /health` returns `Healthy`.
 6. Run tests: `dotnet test WorldPatch.sln`. Integration tests set `SkipDatabaseMigration=true` and substitute an in-memory fake repository, so they do not require a live database.
-7. (Optional, required only for real Google/Microsoft sign-in) Register OAuth apps in Google Cloud Console and Microsoft Entra ID, then store credentials in User Secrets — never in `appsettings*.json`:
+### Running the host locally for manual testing (not `dotnet test`)
+`appsettings.Development.json` uses `Trusted_Connection=True` (Windows auth) against `(localdb)\MSSQLLocalDB` by default, so no SQL login setup (steps 2-3) is strictly required just to click around manually, as long as `ASPNETCORE_ENVIRONMENT=Development` is set. The default `dotnet run` launch profile sets this automatically, but if you run with `--no-launch-profile` (e.g. to pick a custom `--urls`) you must set it explicitly, or the app falls back to `appsettings.json` (SQL login `worldpatch_app`), which fails unless that login/password was created and matches User Secrets:
+7. (Optional, required only for real Google/Microsoft sign-in) Register OAuth apps in Google Cloud Console and Microsoft Entra ID, then store credentials in User Secrets ï¿½ never in `appsettings*.json`:
    ```
    dotnet user-secrets set "Authentication:Google:ClientId" "<id>" --project src/WorldPatch.Host/WorldPatch.Host.csproj
    dotnet user-secrets set "Authentication:Google:ClientSecret" "<secret>" --project src/WorldPatch.Host/WorldPatch.Host.csproj
