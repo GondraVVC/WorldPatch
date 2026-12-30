@@ -1,0 +1,17 @@
+## .NET build artifacts
+bin/
+obj/
+[Dd]ebug/
+[Rr]elease/
+
+## Visual Studio
+.vs/
+*.user
+*.suo
+
+## Logs and local run output
+*.log
+
+## User secrets are stored outside the repo (%APPDATA%/Microsoft/UserSecrets)
+## and must never be committed even if accidentally copied here.
+**/secrets.json
