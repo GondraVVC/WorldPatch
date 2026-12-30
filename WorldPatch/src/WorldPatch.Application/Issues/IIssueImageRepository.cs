@@ -37,4 +37,9 @@ public interface IIssueImageRepository
     /// Returns all images for the given issue, ordered by SortOrder.
     /// </summary>
     Task<IReadOnlyList<IssueImageRecord>> GetByIssueIdAsync(Guid issueId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Returns an image record by image id, or null when not found.
+    /// </summary>
+    Task<IssueImageRecord?> GetByIdAsync(Guid imageId, CancellationToken cancellationToken);
 }

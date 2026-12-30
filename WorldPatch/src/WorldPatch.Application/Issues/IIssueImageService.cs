@@ -25,9 +25,24 @@ public interface IIssueImageService
 
     /// <summary>
     /// Returns all images attached to the given issue, ordered by SortOrder.
+    /// Published issues are publicly listable; unpublished issues are only
+    /// listable by the reporting user.
     /// </summary>
     /// <exception cref="IssueNotFoundException">No issue with the given id exists.</exception>
     Task<IReadOnlyList<IssueImageDto>> GetImagesAsync(
         Guid issueId,
- CancellationToken cancellationToken);
+        Guid? requestingUserId,
+        CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Returns image bytes for a specific issue image. Published issue images
+    /// are publicly retrievable; unpublished issue images are only retrievable
+    /// by the reporting user.
+    /// </summary>
+    /// <exception cref="IssueNotFoundException">No issue or image with the given id exists.</exception>
+    Task<IssueImageContent> GetImageContentAsync(
+        Guid issueId,
+        Guid imageId,
+        Guid? requestingUserId,
+        CancellationToken cancellationToken);
 }

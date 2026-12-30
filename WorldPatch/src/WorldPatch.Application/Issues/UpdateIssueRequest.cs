@@ -11,4 +11,5 @@ public sealed record UpdateIssueRequest(
     string Description,
     int CategoryId,
     decimal Latitude,
-    decimal Longitude);
+    decimal Longitude,
+    byte[] RowVersion);

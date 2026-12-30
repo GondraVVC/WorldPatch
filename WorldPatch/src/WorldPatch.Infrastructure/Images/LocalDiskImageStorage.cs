@@ -33,6 +33,14 @@ public sealed class LocalDiskImageStorage : IImageStorage
         return fileName;
     }
 
-    public string GetPublicUrl(string storageKey)
-        => $"{_options.RequestPath.TrimEnd('/')}/{storageKey}";
+    public async Task<byte[]?> GetAsync(string storageKey, CancellationToken cancellationToken)
+    {
+        var fullPath = Path.Combine(_options.RootPath, storageKey);
+        if (!File.Exists(fullPath))
+        {
+            return null;
+        }
+
+        return await File.ReadAllBytesAsync(fullPath, cancellationToken);
+    }
 }

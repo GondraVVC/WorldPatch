@@ -52,8 +52,9 @@ public sealed class IssuesUpdateEndpointTests : IClassFixture<WebApplicationFact
     {
  var client = _factory.CreateClient();
         var issueId = _fakeRepository.SeedPendingIssue(OwnerUserId);
+        var rowVersion = _fakeRepository.GetRowVersion(issueId);
 
- var response = await client.PutAsJsonAsync($"/api/v1/issues/{issueId}", ValidUpdateRequest());
+ var response = await client.PutAsJsonAsync($"/api/v1/issues/{issueId}", ValidUpdateRequest(rowVersion));
 
  Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
@@ -64,7 +65,8 @@ public sealed class IssuesUpdateEndpointTests : IClassFixture<WebApplicationFact
         var issueId = _fakeRepository.SeedPendingIssue(OwnerUserId);
  var client = CreateAuthenticatedClient(OwnerUserId);
 
- var response = await client.PutAsJsonAsync($"/api/v1/issues/{issueId}", ValidUpdateRequest());
+ var rowVersion = _fakeRepository.GetRowVersion(issueId);
+ var response = await client.PutAsJsonAsync($"/api/v1/issues/{issueId}", ValidUpdateRequest(rowVersion));
 
  Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
@@ -74,8 +76,9 @@ public sealed class IssuesUpdateEndpointTests : IClassFixture<WebApplicationFact
     {
         var issueId = _fakeRepository.SeedPendingIssue(OwnerUserId);
  var client = CreateAuthenticatedClient(OtherUserId);
+        var rowVersion = _fakeRepository.GetRowVersion(issueId);
 
-        var response = await client.PutAsJsonAsync($"/api/v1/issues/{issueId}", ValidUpdateRequest());
+        var response = await client.PutAsJsonAsync($"/api/v1/issues/{issueId}", ValidUpdateRequest(rowVersion));
 
  Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
@@ -85,8 +88,9 @@ public sealed class IssuesUpdateEndpointTests : IClassFixture<WebApplicationFact
     {
         var issueId = _fakeRepository.SeedIssue(OwnerUserId, IssuePublicationStatus.Published);
  var client = CreateAuthenticatedClient(OwnerUserId);
+        var rowVersion = _fakeRepository.GetRowVersion(issueId);
 
- var response = await client.PutAsJsonAsync($"/api/v1/issues/{issueId}", ValidUpdateRequest());
+ var response = await client.PutAsJsonAsync($"/api/v1/issues/{issueId}", ValidUpdateRequest(rowVersion));
 
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
     }
@@ -96,9 +100,20 @@ public sealed class IssuesUpdateEndpointTests : IClassFixture<WebApplicationFact
     {
         var client = CreateAuthenticatedClient(OwnerUserId);
 
- var response = await client.PutAsJsonAsync($"/api/v1/issues/{Guid.NewGuid()}", ValidUpdateRequest());
+ var response = await client.PutAsJsonAsync($"/api/v1/issues/{Guid.NewGuid()}", ValidUpdateRequest([1]));
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task UpdateIssue_WithStaleRowVersion_ReturnsConflict()
+    {
+        var issueId = _fakeRepository.SeedPendingIssue(OwnerUserId);
+        var client = CreateAuthenticatedClient(OwnerUserId);
+
+        var response = await client.PutAsJsonAsync($"/api/v1/issues/{issueId}", ValidUpdateRequest([9, 9]));
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
     }
 
     private HttpClient CreateAuthenticatedClient(Guid userId)
@@ -109,12 +124,13 @@ public sealed class IssuesUpdateEndpointTests : IClassFixture<WebApplicationFact
  return client;
     }
 
-    private static UpdateIssueRequest ValidUpdateRequest() => new(
+    private static UpdateIssueRequest ValidUpdateRequest(byte[] rowVersion) => new(
         Title: "Updated streetlight report",
         Description: "Updated description with more detail.",
         CategoryId: 1,
  Latitude: 44.8125m,
-        Longitude: 20.4612m);
+        Longitude: 20.4612m,
+        RowVersion: rowVersion);
 
     private sealed class FakeIssueRepository : IIssueRepository
     {
@@ -127,9 +143,11 @@ public sealed class IssuesUpdateEndpointTests : IClassFixture<WebApplicationFact
      var id = Guid.NewGuid();
      _issues[id] = new IssueDto(
   id, "Original title", "Original description", 1, reportedByUserId,
-     44.8125m, 20.4612m, status, IssueResolutionStatus.Open, DateTime.UtcNow, DateTime.UtcNow);
+     44.8125m, 20.4612m, status, IssueResolutionStatus.Open, DateTime.UtcNow, DateTime.UtcNow, [1]);
      return id;
         }
+
+        public byte[] GetRowVersion(Guid issueId) => _issues[issueId].RowVersion;
 
         public Task<IssueDto> CreateAsync(
      string title, string description, int categoryId, Guid reportedByUserId,
@@ -137,7 +155,7 @@ public sealed class IssuesUpdateEndpointTests : IClassFixture<WebApplicationFact
  {
      var issue = new IssueDto(
   Guid.NewGuid(), title, description, categoryId, reportedByUserId,
-  latitude, longitude, IssuePublicationStatus.PendingReview, IssueResolutionStatus.Open, DateTime.UtcNow, DateTime.UtcNow);
+  latitude, longitude, IssuePublicationStatus.PendingReview, IssueResolutionStatus.Open, DateTime.UtcNow, DateTime.UtcNow, [1]);
      _issues[issue.Id] = issue;
      return Task.FromResult(issue);
  }
@@ -145,11 +163,16 @@ public sealed class IssuesUpdateEndpointTests : IClassFixture<WebApplicationFact
         public Task<IssueDto?> GetByIdAsync(Guid issueId, CancellationToken cancellationToken)
      => Task.FromResult(_issues.TryGetValue(issueId, out var issue) ? issue : null);
 
- public Task<IssueDto> UpdateAsync(
+ public Task<IssueDto?> UpdateAsync(
      Guid issueId, string title, string description, int categoryId,
-     decimal latitude, decimal longitude, CancellationToken cancellationToken)
+     decimal latitude, decimal longitude, byte[] expectedRowVersion, CancellationToken cancellationToken)
         {
      var existing = _issues[issueId];
+     if (!existing.RowVersion.SequenceEqual(expectedRowVersion))
+     {
+         return Task.FromResult<IssueDto?>(null);
+     }
+
      var updated = existing with
      {
   Title = title,
@@ -158,9 +181,10 @@ public sealed class IssuesUpdateEndpointTests : IClassFixture<WebApplicationFact
   Latitude = latitude,
   Longitude = longitude,
   UpdatedAtUtc = DateTime.UtcNow,
+  RowVersion = [(byte)(existing.RowVersion[0] + 1)],
      };
      _issues[issueId] = updated;
-     return Task.FromResult(updated);
+     return Task.FromResult<IssueDto?>(updated);
  }
     }
 

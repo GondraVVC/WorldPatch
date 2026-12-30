@@ -119,7 +119,7 @@ public sealed class IssuesEndpointTests : IClassFixture<WebApplicationFactory<Pr
  {
      var issue = new IssueDto(
   Guid.NewGuid(), title, description, categoryId, reportedByUserId,
-  latitude, longitude, IssuePublicationStatus.PendingReview, IssueResolutionStatus.Open, DateTime.UtcNow, DateTime.UtcNow);
+  latitude, longitude, IssuePublicationStatus.PendingReview, IssueResolutionStatus.Open, DateTime.UtcNow, DateTime.UtcNow, [1]);
 
      return Task.FromResult(issue);
  }
@@ -127,9 +127,9 @@ public sealed class IssuesEndpointTests : IClassFixture<WebApplicationFactory<Pr
  public Task<IssueDto?> GetByIdAsync(Guid issueId, CancellationToken cancellationToken)
      => Task.FromResult<IssueDto?>(null);
 
-        public Task<IssueDto> UpdateAsync(
+ public Task<IssueDto?> UpdateAsync(
      Guid issueId, string title, string description, int categoryId,
-     decimal latitude, decimal longitude, CancellationToken cancellationToken)
+     decimal latitude, decimal longitude, byte[] expectedRowVersion, CancellationToken cancellationToken)
      => throw new NotSupportedException("Not used by these tests.");
     }
 

@@ -16,4 +16,5 @@ public sealed record IssueDto(
     string PublicationStatus,
     string ResolutionStatus,
     DateTime CreatedAtUtc,
-    DateTime UpdatedAtUtc);
+    DateTime UpdatedAtUtc,
+    byte[] RowVersion);

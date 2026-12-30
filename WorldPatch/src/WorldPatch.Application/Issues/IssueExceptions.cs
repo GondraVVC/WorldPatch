@@ -27,6 +27,15 @@ public sealed class IssueNotEditableException : Exception
     }
 }
 
+/// <summary>Thrown when an update uses a stale row version token.</summary>
+public sealed class IssueConcurrencyException : Exception
+{
+    public IssueConcurrencyException()
+        : base("Issue was modified by another operation. Refresh and retry with the latest row version.")
+    {
+    }
+}
+
 /// <summary>Thrown when an uploaded image exceeds the maximum allowed size.</summary>
 public sealed class IssueImageTooLargeException : Exception
 {

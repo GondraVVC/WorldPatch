@@ -28,7 +28,7 @@ public sealed class IssueServiceTests
         var expected = new IssueDto(
      Guid.NewGuid(), request.Title, request.Description, request.CategoryId,
      reportedByUserId, request.Latitude, request.Longitude,
-     IssuePublicationStatus.PendingReview, IssueResolutionStatus.Open, DateTime.UtcNow, DateTime.UtcNow);
+     IssuePublicationStatus.PendingReview, IssueResolutionStatus.Open, DateTime.UtcNow, DateTime.UtcNow, [1]);
 
         _repositoryMock
      .Setup(r => r.CreateAsync(

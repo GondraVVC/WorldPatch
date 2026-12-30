@@ -74,16 +74,29 @@ public sealed class IssueService : IIssueService
      throw new IssueNotEditableException(existing.PublicationStatus);
         }
 
+        if (request.RowVersion is null || request.RowVersion.Length == 0)
+        {
+            throw new ArgumentException("RowVersion is required.", nameof(request));
+        }
+
         ValidateFields(request.Title, request.Description, request.CategoryId, request.Latitude, request.Longitude);
 
-        return await _repository.UpdateAsync(
+        var updated = await _repository.UpdateAsync(
      issueId,
             request.Title,
             request.Description,
      request.CategoryId,
      request.Latitude,
             request.Longitude,
+            request.RowVersion,
      cancellationToken);
+
+        if (updated is null)
+        {
+            throw new IssueConcurrencyException();
+        }
+
+        return updated;
     }
 
     private static void ValidateFields(

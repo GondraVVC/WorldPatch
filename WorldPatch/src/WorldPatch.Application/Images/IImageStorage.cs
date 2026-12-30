@@ -1,7 +1,7 @@
 namespace WorldPatch.Application.Images;
 
 /// <summary>
-/// Persists processed image bytes and resolves a public-facing URL for them.
+/// Persists processed image bytes and retrieves them by storage key.
 /// Abstracted so the Infrastructure layer can provide a local-disk
 /// implementation now and a cloud storage (e.g. Azure Blob) implementation
 /// later, without any change to Application-layer callers.
@@ -17,7 +17,7 @@ public interface IImageStorage
         CancellationToken cancellationToken);
 
     /// <summary>
-    /// Resolves a storage key into a URL the client can use to fetch the image.
+    /// Gets previously stored bytes for a storage key.
     /// </summary>
-    string GetPublicUrl(string storageKey);
+    Task<byte[]?> GetAsync(string storageKey, CancellationToken cancellationToken);
 }

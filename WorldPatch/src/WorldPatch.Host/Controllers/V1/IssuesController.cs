@@ -93,6 +93,10 @@ public sealed class IssuesController : ControllerBase
         {
             return Conflict(ex.Message);
         }
+        catch (IssueConcurrencyException ex)
+        {
+            return Conflict(ex.Message);
+        }
         catch (ArgumentException ex)
         {
             return BadRequest(ex.Message);
@@ -179,10 +183,12 @@ public sealed class IssuesController : ControllerBase
 
     /// <summary>
     /// Lists the images attached to an issue, ordered by sort order.
+    /// Published issue images are public; unpublished issue images are only
+    /// visible to the reporting user.
     /// </summary>
     [HttpGet("{id:guid}/images")]
+    [AllowAnonymous]
     [ProducesResponseType(typeof(IReadOnlyList<IssueImageDto>), StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<IReadOnlyList<IssueImageDto>>> GetImages(
         [FromRoute] Guid id,
@@ -190,8 +196,45 @@ public sealed class IssuesController : ControllerBase
     {
         try
         {
-            var images = await _issueImageService.GetImagesAsync(id, cancellationToken);
+            Guid? requestingUserId = null;
+            if (TryGetUserId(out var userId))
+            {
+                requestingUserId = userId;
+            }
+
+            var images = await _issueImageService.GetImagesAsync(id, requestingUserId, cancellationToken);
             return Ok(images);
+        }
+        catch (IssueNotFoundException)
+        {
+            return NotFound();
+        }
+    }
+
+    /// <summary>
+    /// Returns sanitized image bytes for a specific issue image. Published
+    /// issue images are public; unpublished issue images are only visible to
+    /// the reporting user.
+    /// </summary>
+    [HttpGet("{issueId:guid}/images/{imageId:guid}/content")]
+    [AllowAnonymous]
+    [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetImageContent(
+        [FromRoute] Guid issueId,
+        [FromRoute] Guid imageId,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            Guid? requestingUserId = null;
+            if (TryGetUserId(out var userId))
+            {
+                requestingUserId = userId;
+            }
+
+            var image = await _issueImageService.GetImageContentAsync(issueId, imageId, requestingUserId, cancellationToken);
+            return File(image.Content, image.ContentType);
         }
         catch (IssueNotFoundException)
         {

@@ -18,11 +18,12 @@ public sealed class IssueServiceUpdateTests
  Description: "Updated description of the same issue.",
         CategoryId: 2,
  Latitude: 44.8000m,
-        Longitude: 20.4700m);
+        Longitude: 20.4700m,
+        RowVersion: [1]);
 
     private static IssueDto ExistingIssue(Guid issueId, Guid reportedByUserId, string status) => new(
         issueId, "Original title", "Original description", 1, reportedByUserId,
-        44.8125m, 20.4612m, status, IssueResolutionStatus.Open, DateTime.UtcNow.AddMinutes(-10), DateTime.UtcNow.AddMinutes(-10));
+        44.8125m, 20.4612m, status, IssueResolutionStatus.Open, DateTime.UtcNow.AddMinutes(-10), DateTime.UtcNow.AddMinutes(-10), [1]);
 
     [Fact]
     public async Task UpdateIssueAsync_WithOwnerAndPendingStatus_CallsRepositoryAndReturnsResult()
@@ -44,7 +45,7 @@ public sealed class IssueServiceUpdateTests
      .ReturnsAsync(existing);
  _repositoryMock.Setup(r => r.UpdateAsync(
      issueId, request.Title, request.Description, request.CategoryId,
-     request.Latitude, request.Longitude, It.IsAny<CancellationToken>()))
+     request.Latitude, request.Longitude, request.RowVersion, It.IsAny<CancellationToken>()))
      .ReturnsAsync(updated);
 
         var result = await _sut.UpdateIssueAsync(issueId, request, ownerId, CancellationToken.None);
@@ -108,5 +109,29 @@ public sealed class IssueServiceUpdateTests
 
  await Assert.ThrowsAsync<ArgumentException>(
      () => _sut.UpdateIssueAsync(issueId, invalidRequest, ownerId, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task UpdateIssueAsync_WithStaleRowVersion_ThrowsConcurrencyException()
+    {
+        var issueId = Guid.NewGuid();
+        var ownerId = Guid.NewGuid();
+        var existing = ExistingIssue(issueId, ownerId, IssuePublicationStatus.PendingReview);
+
+        _repositoryMock.Setup(r => r.GetByIdAsync(issueId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(existing);
+        _repositoryMock.Setup(r => r.UpdateAsync(
+                issueId,
+                It.IsAny<string>(),
+                It.IsAny<string>(),
+                It.IsAny<int>(),
+                It.IsAny<decimal>(),
+                It.IsAny<decimal>(),
+                It.IsAny<byte[]>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync((IssueDto?)null);
+
+        await Assert.ThrowsAsync<IssueConcurrencyException>(
+            () => _sut.UpdateIssueAsync(issueId, ValidRequest(), ownerId, CancellationToken.None));
     }
 }

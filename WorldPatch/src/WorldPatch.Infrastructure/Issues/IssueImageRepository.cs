@@ -25,6 +25,11 @@ public sealed class IssueImageRepository : IIssueImageRepository
         "WHERE IssueId = @IssueId " +
         "ORDER BY SortOrder;";
 
+    private const string SelectByIdSql =
+        "SELECT Id, IssueId, StorageKey, ContentType, FileSizeBytes, SortOrder, CreatedAtUtc " +
+        "FROM dbo.IssueImages " +
+        "WHERE Id = @Id;";
+
     private readonly ISqlConnectionFactory _connectionFactory;
 
     public IssueImageRepository(ISqlConnectionFactory connectionFactory)
@@ -81,5 +86,17 @@ public sealed class IssueImageRepository : IIssueImageRepository
 
         var results = await connection.QueryAsync<IssueImageRecord>(command);
         return results.ToList();
+    }
+
+    public async Task<IssueImageRecord?> GetByIdAsync(Guid imageId, CancellationToken cancellationToken)
+    {
+        using var connection = await _connectionFactory.CreateOpenConnectionAsync(cancellationToken);
+
+        var command = new CommandDefinition(
+            SelectByIdSql,
+            new { Id = imageId },
+            cancellationToken: cancellationToken);
+
+        return await connection.QuerySingleOrDefaultAsync<IssueImageRecord>(command);
     }
 }

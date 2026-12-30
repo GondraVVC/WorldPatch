@@ -99,13 +99,42 @@ public sealed class IssueImageService : IIssueImageService
 
     public async Task<IReadOnlyList<IssueImageDto>> GetImagesAsync(
         Guid issueId,
- CancellationToken cancellationToken)
+        Guid? requestingUserId,
+        CancellationToken cancellationToken)
     {
         var issue = await _issueRepository.GetByIdAsync(issueId, cancellationToken)
      ?? throw new IssueNotFoundException(issueId);
 
+        EnsureCanReadIssueImages(issue, requestingUserId);
+
         var records = await _imageRepository.GetByIssueIdAsync(issue.Id, cancellationToken);
         return records.Select(ToDto).ToList();
+    }
+
+    public async Task<IssueImageContent> GetImageContentAsync(
+        Guid issueId,
+        Guid imageId,
+        Guid? requestingUserId,
+        CancellationToken cancellationToken)
+    {
+        var issue = await _issueRepository.GetByIdAsync(issueId, cancellationToken)
+            ?? throw new IssueNotFoundException(issueId);
+
+        EnsureCanReadIssueImages(issue, requestingUserId);
+
+        var imageRecord = await _imageRepository.GetByIdAsync(imageId, cancellationToken);
+        if (imageRecord is null || imageRecord.IssueId != issueId)
+        {
+            throw new IssueNotFoundException(issueId);
+        }
+
+        var content = await _imageStorage.GetAsync(imageRecord.StorageKey, cancellationToken);
+        if (content is null)
+        {
+            throw new IssueNotFoundException(issueId);
+        }
+
+        return new IssueImageContent(imageRecord.ContentType, content);
     }
 
     /// <summary>
@@ -168,10 +197,21 @@ public sealed class IssueImageService : IIssueImageService
     private static bool IsSupportedFormat(string? mimeType)
         => mimeType is not null && SupportedContentTypes.Contains(mimeType);
 
-    private IssueImageDto ToDto(IssueImageRecord record) => new(
+    private static void EnsureCanReadIssueImages(IssueDto issue, Guid? requestingUserId)
+    {
+        if (issue.PublicationStatus != IssuePublicationStatus.Published && issue.ReportedByUserId != requestingUserId)
+        {
+            throw new IssueNotFoundException(issue.Id);
+        }
+    }
+
+    private static string BuildImageContentUrl(IssueImageRecord record)
+        => $"/api/v1/issues/{record.IssueId}/images/{record.Id}/content";
+
+    private static IssueImageDto ToDto(IssueImageRecord record) => new(
         record.Id,
         record.IssueId,
-        _imageStorage.GetPublicUrl(record.StorageKey),
+        BuildImageContentUrl(record),
         record.ContentType,
         record.FileSizeBytes,
         record.SortOrder,

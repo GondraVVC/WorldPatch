@@ -28,14 +28,16 @@ public interface IIssueRepository
     /// <summary>
     /// Updates the editable fields of an existing issue and bumps
     /// UpdatedAtUtc. Callers must have already verified ownership and status
-    /// eligibility; this method performs the write unconditionally.
+    /// eligibility. Update only succeeds when the current RowVersion matches
+    /// the expected value.
     /// </summary>
-    Task<IssueDto> UpdateAsync(
+    Task<IssueDto?> UpdateAsync(
         Guid issueId,
  string title,
         string description,
         int categoryId,
  decimal latitude,
  decimal longitude,
+ byte[] expectedRowVersion,
  CancellationToken cancellationToken);
 }

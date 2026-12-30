@@ -16,7 +16,7 @@ public sealed class IssueRepository : IIssueRepository
  "INSERT INTO dbo.Issues (Id, Title, Description, CategoryId, ReportedByUserId, Latitude, Longitude) " +
  "OUTPUT INSERTED.Id, INSERTED.Title, INSERTED.Description, INSERTED.CategoryId, " +
  "INSERTED.ReportedByUserId, INSERTED.Latitude, INSERTED.Longitude, " +
-        "       INSERTED.PublicationStatus, INSERTED.ResolutionStatus, INSERTED.CreatedAtUtc, INSERTED.UpdatedAtUtc " +
+        "       INSERTED.PublicationStatus, INSERTED.ResolutionStatus, INSERTED.CreatedAtUtc, INSERTED.UpdatedAtUtc, INSERTED.RowVersion " +
  "VALUES (@Id, @Title, @Description, @CategoryId, @ReportedByUserId, @Latitude, @Longitude);";
 
     private const string InsertStatusHistorySql =
@@ -25,7 +25,7 @@ public sealed class IssueRepository : IIssueRepository
 
     private const string SelectByIdSql =
         "SELECT Id, Title, Description, CategoryId, ReportedByUserId, Latitude, Longitude, " +
-        "PublicationStatus, ResolutionStatus, CreatedAtUtc, UpdatedAtUtc " +
+        "PublicationStatus, ResolutionStatus, CreatedAtUtc, UpdatedAtUtc, RowVersion " +
  "FROM dbo.Issues " +
         "WHERE Id = @Id;";
 
@@ -35,8 +35,8 @@ public sealed class IssueRepository : IIssueRepository
  "    Latitude = @Latitude, Longitude = @Longitude, UpdatedAtUtc = SYSUTCDATETIME() " +
  "OUTPUT INSERTED.Id, INSERTED.Title, INSERTED.Description, INSERTED.CategoryId, " +
         "       INSERTED.ReportedByUserId, INSERTED.Latitude, INSERTED.Longitude, " +
- "       INSERTED.PublicationStatus, INSERTED.ResolutionStatus, INSERTED.CreatedAtUtc, INSERTED.UpdatedAtUtc " +
-        "WHERE Id = @Id;";
+ "       INSERTED.PublicationStatus, INSERTED.ResolutionStatus, INSERTED.CreatedAtUtc, INSERTED.UpdatedAtUtc, INSERTED.RowVersion " +
+        "WHERE Id = @Id AND RowVersion = @ExpectedRowVersion;";
 
     private readonly ISqlConnectionFactory _connectionFactory;
 
@@ -109,13 +109,14 @@ public sealed class IssueRepository : IIssueRepository
         return await connection.QuerySingleOrDefaultAsync<IssueDto>(command);
     }
 
-    public async Task<IssueDto> UpdateAsync(
+    public async Task<IssueDto?> UpdateAsync(
         Guid issueId,
         string title,
  string description,
         int categoryId,
         decimal latitude,
         decimal longitude,
+        byte[] expectedRowVersion,
         CancellationToken cancellationToken)
     {
         using var connection = await _connectionFactory.CreateOpenConnectionAsync(cancellationToken);
@@ -130,9 +131,10 @@ public sealed class IssueRepository : IIssueRepository
   CategoryId = categoryId,
   Latitude = latitude,
          Longitude = longitude,
+         ExpectedRowVersion = expectedRowVersion,
      },
             cancellationToken: cancellationToken);
 
- return await connection.QuerySingleAsync<IssueDto>(command);
+ return await connection.QuerySingleOrDefaultAsync<IssueDto>(command);
     }
 }
