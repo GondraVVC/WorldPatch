@@ -4,6 +4,10 @@
     var alertBox = $("#moderation-alert");
     var refreshButton = $("#refresh-queue");
 
+    if (!queueContainer.length) {
+        return;
+    }
+
     var csrfToken = null;
 
     refreshButton.on("click", function () {
@@ -12,12 +16,12 @@
 
     queueContainer.on("click", ".moderation-action", function () {
         var button = $(this);
-        var issueId = button.data("issueId");
-        var action = button.data("action");
+        var issueId = button.attr("data-issue-id");
+        var action = button.attr("data-action");
 
         var card = button.closest(".moderation-item");
         var reasonInput = card.find(".moderation-reason");
-        var reason = (reasonInput.val() || "").toString().trim();
+        var reason = String(reasonInput.val() || "").trim();
 
         if ((action === "reject" || action === "hide") && reason.length === 0) {
             showAlert("warning", "Reject and hide actions require a reason.");
@@ -138,15 +142,12 @@
                 if (response.status === 401 || response.status === 403) {
                     throw new Error("You do not have permission for moderation decisions.");
                 }
-
                 if (response.status === 404) {
                     throw new Error("Issue not found or no longer eligible for this decision.");
                 }
-
                 if (response.status === 409) {
                     throw new Error("Issue status changed. Refresh queue and retry.");
                 }
-
                 if (!response.ok) {
                     throw new Error("Moderation decision failed.");
                 }
@@ -157,7 +158,7 @@
             .catch(function (error) {
                 showAlert("danger", error.message || "Moderation decision failed.");
             })
-            .finally(function () {
+            .then(function () {
                 toggleActions(issueId, false);
             });
     }
@@ -172,7 +173,6 @@
                 if (!response.ok) {
                     return null;
                 }
-
                 return response.json();
             })
             .then(function (payload) {
@@ -204,7 +204,7 @@
         }
 
         var date = new Date(value);
-        if (Number.isNaN(date.getTime())) {
+        if (isNaN(date.getTime())) {
             return String(value);
         }
 
@@ -215,15 +215,12 @@
         if (!obj) {
             return null;
         }
-
         if (obj[primary] !== undefined && obj[primary] !== null) {
             return obj[primary];
         }
-
         if (obj[fallback] !== undefined && obj[fallback] !== null) {
             return obj[fallback];
         }
-
         return null;
     }
 })();

@@ -1,5 +1,4 @@
 (function () {
-(function () {
     function createRasterStyle() {
         return {
             version: 8,
@@ -24,54 +23,48 @@
         };
     }
 
-    const form = $("#issue-report-form");
-    const alertBox = $("#issue-report-alert");
-    const categorySelect = $("#issue-category");
-    const latitudeInput = $("#issue-latitude");
-    const longitudeInput = $("#issue-longitude");
-    const submitButton = $("#submit-issue");
-    const duplicatesList = $("#nearby-duplicates");
-    const duplicatesEmpty = $("#nearby-duplicates-empty");
-    const mapElement = document.getElementById("issue-map");
-    let duplicateLookupTimeoutId = null;
-    let csrfToken = null;
+    var form = $("#issue-report-form");
+    if (!form.length) {
+        return;
+    }
 
-    const defaultLat = parseFloat(mapElement.dataset.defaultLat);
-    const defaultLng = parseFloat(mapElement.dataset.defaultLng);
-    const defaultZoom = parseInt(mapElement.dataset.defaultZoom, 10);
-    let styleFallbackAttempted = false;
+    var alertBox = $("#issue-report-alert");
+    var categorySelect = $("#issue-category");
+    var latitudeInput = $("#issue-latitude");
+    var longitudeInput = $("#issue-longitude");
+    var submitButton = $("#submit-issue");
+    var duplicatesList = $("#nearby-duplicates");
+    var duplicatesEmpty = $("#nearby-duplicates-empty");
+    var mapElement = document.getElementById("issue-map");
 
-    const map = new maplibregl.Map({
+    var duplicateLookupTimeoutId = null;
+    var csrfToken = null;
+
+    var defaultLat = parseFloat(mapElement.dataset.defaultLat);
+    var defaultLng = parseFloat(mapElement.dataset.defaultLng);
+    var defaultZoom = parseInt(mapElement.dataset.defaultZoom, 10);
+
+    var map = new maplibregl.Map({
         container: "issue-map",
         style: createRasterStyle(),
         center: [defaultLng, defaultLat],
         zoom: defaultZoom
     });
 
-    map.on("error", () => {
-        if (styleFallbackAttempted) {
-            showAlert("warning", "Map tiles could not be loaded. Check internet access to tile providers.");
-            return;
-        }
-
-        styleFallbackAttempted = true;
-        map.setStyle(createRasterStyle());
-    });
-
     map.addControl(new maplibregl.NavigationControl(), "top-right");
 
-    let marker = new maplibregl.Marker({ draggable: true })
+    var marker = new maplibregl.Marker({ draggable: true })
         .setLngLat([defaultLng, defaultLat])
         .addTo(map);
 
     updateCoordinates(defaultLat, defaultLng);
 
-    marker.on("dragend", () => {
-        const lngLat = marker.getLngLat();
+    marker.on("dragend", function () {
+        var lngLat = marker.getLngLat();
         updateCoordinates(lngLat.lat, lngLat.lng);
     });
 
-    map.on("click", (e) => {
+    map.on("click", function (e) {
         marker.setLngLat(e.lngLat);
         updateCoordinates(e.lngLat.lat, e.lngLat.lng);
     });
@@ -86,24 +79,26 @@
         }
 
         navigator.geolocation.getCurrentPosition(
-            (position) => {
-                const lat = position.coords.latitude;
-                const lng = position.coords.longitude;
+            function (position) {
+                var lat = position.coords.latitude;
+                var lng = position.coords.longitude;
                 marker.setLngLat([lng, lat]);
                 map.flyTo({ center: [lng, lat], zoom: Math.max(defaultZoom, 15) });
                 updateCoordinates(lat, lng);
                 showAlert("success", "Current location loaded. You can still move the marker manually.");
             },
-            () => showAlert("warning", "Could not get GPS location. You can set location manually on the map.")
+            function () {
+                showAlert("warning", "Could not get GPS location. You can set location manually on the map.");
+            }
         );
     });
 
     loadCategories();
 
-    form.on("submit", async function (event) {
+    form.on("submit", function (event) {
         event.preventDefault();
 
-        const payload = buildPayload();
+        var payload = buildPayload();
         if (!payload) {
             return;
         }
@@ -111,39 +106,51 @@
         toggleSubmitting(true);
         clearAlert();
 
-        try {
-            const headers = { "Content-Type": "application/json" };
-            const token = await ensureCsrfToken();
-            if (token) {
-                headers["X-CSRF-TOKEN"] = token;
-            }
+        ensureCsrfToken()
+            .then(function (token) {
+                var headers = { "Content-Type": "application/json" };
+                if (token) {
+                    headers["X-CSRF-TOKEN"] = token;
+                }
 
-            const response = await fetch("/api/v1/issues", {
-                method: "POST",
-                headers,
-                body: JSON.stringify(payload)
+                return fetch("/api/v1/issues", {
+                    method: "POST",
+                    headers: headers,
+                    body: JSON.stringify(payload)
+                });
+            })
+            .then(function (response) {
+                if (response.status === 401) {
+                    showAlert("warning", "Sign-in is required before submitting issues. Open /account/signin in this browser, then retry.");
+                    return null;
+                }
+
+                if (!response.ok) {
+                    return response.text().then(function (text) {
+                        throw new Error(text || "Issue submission failed.");
+                    });
+                }
+
+                return response.json();
+            })
+            .then(function (createdIssue) {
+                if (!createdIssue) {
+                    return;
+                }
+
+                showAlert("success", "Issue submitted successfully and is pending moderator review.");
+                form[0].reset();
+                categorySelect.val("");
+                marker.setLngLat([defaultLng, defaultLat]);
+                map.flyTo({ center: [defaultLng, defaultLat], zoom: defaultZoom });
+                updateCoordinates(defaultLat, defaultLng);
+            })
+            .catch(function (error) {
+                showAlert("danger", error.message || "Issue submission failed.");
+            })
+            .then(function () {
+                toggleSubmitting(false);
             });
-
-            if (response.status === 401) {
-                showAlert("warning", "Sign-in is required before submitting issues. Open /account/signin in this browser, then retry.");
-                return;
-            }
-
-            if (!response.ok) {
-                const errorText = await response.text();
-                showAlert("danger", errorText || "Issue submission failed.");
-                return;
-            }
-
-            showAlert("success", "Issue submitted successfully and is pending moderator review.");
-            form[0].reset();
-            categorySelect.val("");
-            marker.setLngLat([defaultLng, defaultLat]);
-            map.flyTo({ center: [defaultLng, defaultLat], zoom: defaultZoom });
-            updateCoordinates(defaultLat, defaultLng);
-        } finally {
-            toggleSubmitting(false);
-        }
     });
 
     function updateCoordinates(lat, lng) {
@@ -153,10 +160,10 @@
     }
 
     function syncMarkerFromTextInputs() {
-        const lat = parseFloat(latitudeInput.val());
-        const lng = parseFloat(longitudeInput.val());
+        var lat = parseFloat(latitudeInput.val());
+        var lng = parseFloat(longitudeInput.val());
 
-        if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+        if (!isFinite(lat) || !isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
             return;
         }
 
@@ -173,50 +180,54 @@
         duplicateLookupTimeoutId = setTimeout(loadNearbyDuplicates, 250);
     }
 
-    async function loadNearbyDuplicates() {
-        const latitude = parseFloat(latitudeInput.val());
-        const longitude = parseFloat(longitudeInput.val());
-        if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
+    function loadNearbyDuplicates() {
+        var latitude = parseFloat(latitudeInput.val());
+        var longitude = parseFloat(longitudeInput.val());
+        if (!isFinite(latitude) || !isFinite(longitude)) {
             return;
         }
 
-        try {
-            const query = new URLSearchParams({
-                latitude: latitude.toString(),
-                longitude: longitude.toString(),
-                radiusMeters: "250",
-                maxResults: "5"
+        var query = new URLSearchParams({
+            latitude: String(latitude),
+            longitude: String(longitude),
+            radiusMeters: "250",
+            maxResults: "5"
+        });
+
+        fetch("/api/v1/issues/nearby-suggestions?" + query.toString())
+            .then(function (response) {
+                if (!response.ok) {
+                    return [];
+                }
+                return response.json();
+            })
+            .then(function (suggestions) {
+                renderNearbyDuplicates(suggestions || []);
+            })
+            .catch(function () {
+                // non-blocking helper
             });
-
-            const response = await fetch(`/api/v1/issues/nearby-suggestions?${query}`);
-            if (!response.ok) {
-                return;
-            }
-
-            const suggestions = await response.json();
-            renderNearbyDuplicates(suggestions);
-        } catch {
-            // Nonblocking helper only; keep report flow usable even if lookup fails.
-        }
     }
 
-    async function ensureCsrfToken() {
+    function ensureCsrfToken() {
         if (csrfToken) {
-            return csrfToken;
+            return Promise.resolve(csrfToken);
         }
 
-        try {
-            const response = await fetch("/api/v1/account/csrf-token");
-            if (!response.ok) {
+        return fetch("/api/v1/account/csrf-token")
+            .then(function (response) {
+                if (!response.ok) {
+                    return null;
+                }
+                return response.json();
+            })
+            .then(function (payload) {
+                csrfToken = payload ? (payload.requestToken || payload.RequestToken || null) : null;
+                return csrfToken;
+            })
+            .catch(function () {
                 return null;
-            }
-
-            const payload = await response.json();
-            csrfToken = payload.requestToken ?? null;
-            return csrfToken;
-        } catch {
-            return null;
-        }
+            });
     }
 
     function renderNearbyDuplicates(suggestions) {
@@ -228,46 +239,55 @@
         }
 
         duplicatesEmpty.addClass("d-none");
-        suggestions.forEach((issue) => {
-            const distance = Math.round(issue.distanceMeters);
-            const item = $("<li></li>")
+
+        for (var i = 0; i < suggestions.length; i++) {
+            var issue = suggestions[i];
+            var title = issue.title || issue.Title || "(untitled)";
+            var distanceMeters = issue.distanceMeters || issue.DistanceMeters || 0;
+            var distance = Math.round(distanceMeters);
+
+            var item = $("<li></li>")
                 .addClass("list-group-item")
-            .text(`${issue.title} \u00b7 ${distance} m away`);
+                .text(title + " · " + distance + " m away");
+
             duplicatesList.append(item);
-        });
-    }
-
-    async function loadCategories() {
-        try {
-            const response = await fetch("/api/v1/categories");
-            if (!response.ok) {
-                throw new Error("Could not load categories.");
-            }
-
-            const categories = await response.json();
-            categorySelect.empty();
-            categorySelect.append(new Option("Select a category", ""));
-            categories.forEach((category) => {
-                const categoryName = category.name ?? category.Name ?? "(category)";
-                const categoryId = category.id ?? category.Id ?? "";
-                categorySelect.append(new Option(categoryName, categoryId));
-            });
-        } catch {
-            categorySelect.empty();
-            categorySelect.append(new Option("Could not load categories", ""));
-            categorySelect.prop("disabled", true);
-            showAlert("danger", "Categories could not be loaded.");
         }
     }
 
-    function buildPayload() {
-        const title = $("#issue-title").val().trim();
-        const description = $("#issue-description").val().trim();
-        const categoryId = Number(categorySelect.val());
-        const latitude = parseFloat(latitudeInput.val());
-        const longitude = parseFloat(longitudeInput.val());
+    function loadCategories() {
+        fetch("/api/v1/categories")
+            .then(function (response) {
+                if (!response.ok) {
+                    throw new Error("Could not load categories.");
+                }
+                return response.json();
+            })
+            .then(function (categories) {
+                categorySelect.empty();
+                categorySelect.append(new Option("Select a category", ""));
 
-        if (!title || !description || !Number.isInteger(categoryId) || !Number.isFinite(latitude) || !Number.isFinite(longitude)) {
+                for (var i = 0; i < categories.length; i++) {
+                    var categoryName = categories[i].name || categories[i].Name || "(category)";
+                    var categoryId = categories[i].id || categories[i].Id || "";
+                    categorySelect.append(new Option(categoryName, categoryId));
+                }
+            })
+            .catch(function () {
+                categorySelect.empty();
+                categorySelect.append(new Option("Could not load categories", ""));
+                categorySelect.prop("disabled", true);
+                showAlert("danger", "Categories could not be loaded.");
+            });
+    }
+
+    function buildPayload() {
+        var title = String($("#issue-title").val() || "").trim();
+        var description = String($("#issue-description").val() || "").trim();
+        var categoryId = Number(categorySelect.val());
+        var latitude = parseFloat(latitudeInput.val());
+        var longitude = parseFloat(longitudeInput.val());
+
+        if (!title || !description || !Number.isInteger(categoryId) || !isFinite(latitude) || !isFinite(longitude)) {
             showAlert("warning", "Please complete all required fields.");
             return null;
         }
@@ -277,7 +297,13 @@
             return null;
         }
 
-        return { title, description, categoryId, latitude, longitude };
+        return {
+            title: title,
+            description: description,
+            categoryId: categoryId,
+            latitude: latitude,
+            longitude: longitude
+        };
     }
 
     function toggleSubmitting(isSubmitting) {
@@ -286,7 +312,7 @@
 
     function showAlert(type, message) {
         alertBox.removeClass("d-none alert-success alert-danger alert-warning")
-            .addClass(`alert-${type}`)
+            .addClass("alert-" + type)
             .text(message);
     }
 
