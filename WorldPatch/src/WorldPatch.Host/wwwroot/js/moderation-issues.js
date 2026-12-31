@@ -1,6 +1,8 @@
 (function () {
     var queueContainer = $("#moderation-queue");
     var queueEmpty = $("#queue-empty");
+    var flagsContainer = $("#moderation-flags");
+    var flagsEmpty = $("#flags-empty");
     var alertBox = $("#moderation-alert");
     var refreshButton = $("#refresh-queue");
 
@@ -11,7 +13,7 @@
     var csrfToken = null;
 
     refreshButton.on("click", function () {
-        loadQueue();
+        loadAll();
     });
 
     queueContainer.on("click", ".moderation-action", function () {
@@ -32,7 +34,20 @@
         submitDecision(issueId, action, reason);
     });
 
-    loadQueue();
+    flagsContainer.on("click", ".flag-action", function () {
+        var button = $(this);
+        var flagId = button.attr("data-flag-id");
+        var action = button.attr("data-action");
+
+        submitFlagDecision(flagId, action);
+    });
+
+    loadAll();
+
+    function loadAll() {
+        loadQueue();
+        loadFlags();
+    }
 
     function loadQueue() {
         clearAlert();
@@ -55,6 +70,30 @@
             .catch(function (error) {
                 renderQueue([]);
                 showAlert("danger", error.message || "Failed to load moderation queue.");
+            });
+    }
+
+    function loadFlags() {
+        clearAlert();
+
+        fetch("/api/v1/moderation/issues/flags?page=1&pageSize=50")
+            .then(function (response) {
+                if (response.status === 401 || response.status === 403) {
+                    throw new Error("You do not have moderation access.");
+                }
+
+                if (!response.ok) {
+                    throw new Error("Failed to load pending abuse flags.");
+                }
+
+                return response.json();
+            })
+            .then(function (items) {
+                renderFlags(items || []);
+            })
+            .catch(function (error) {
+                renderFlags([]);
+                showAlert("danger", error.message || "Failed to load pending abuse flags.");
             });
     }
 
@@ -112,11 +151,56 @@
         }
     }
 
+    function renderFlags(items) {
+        flagsContainer.empty();
+
+        if (!Array.isArray(items) || items.length === 0) {
+            flagsEmpty.removeClass("d-none");
+            return;
+        }
+
+        flagsEmpty.addClass("d-none");
+
+        for (var i = 0; i < items.length; i++) {
+            var flag = items[i];
+            var flagId = pick(flag, "id", "Id");
+            var issueId = pick(flag, "issueId", "IssueId");
+            var issueTitle = pick(flag, "issueTitle", "IssueTitle") || "(untitled)";
+            var reason = pick(flag, "reason", "Reason") || "";
+            var createdAtUtc = pick(flag, "createdAtUtc", "CreatedAtUtc");
+
+            var card = $("<div></div>").addClass("card shadow-sm moderation-item");
+            var body = $("<div></div>").addClass("card-body");
+
+            body.append($("<h2></h2>").addClass("h6 mb-2").text(issueTitle));
+            body.append($("<p></p>").addClass("mb-2").text(reason));
+            body.append($("<p></p>").addClass("mb-1 text-muted small").text("Issue: " + issueId));
+            body.append($("<p></p>").addClass("mb-3 text-muted small").text("Flagged: " + formatDate(createdAtUtc)));
+
+            var actions = $("<div></div>").addClass("d-flex gap-2 flex-wrap");
+            actions.append(createFlagActionButton("Mark reviewed", "success", flagId, "reviewed"));
+            actions.append(createFlagActionButton("Reject flag", "warning", flagId, "rejected"));
+
+            body.append(actions);
+            card.append(body);
+            flagsContainer.append(card);
+        }
+    }
+
     function createActionButton(text, style, issueId, action) {
         return $("<button></button>")
             .attr("type", "button")
             .addClass("btn btn-" + style + " btn-sm moderation-action")
             .attr("data-issue-id", issueId)
+            .attr("data-action", action)
+            .text(text);
+    }
+
+    function createFlagActionButton(text, style, flagId, action) {
+        return $("<button></button>")
+            .attr("type", "button")
+            .addClass("btn btn-" + style + " btn-sm flag-action")
+            .attr("data-flag-id", flagId)
             .attr("data-action", action)
             .text(text);
     }
@@ -163,6 +247,48 @@
             });
     }
 
+    function submitFlagDecision(flagId, action) {
+        clearAlert();
+        toggleFlagActions(flagId, true);
+
+        ensureCsrfToken()
+            .then(function (token) {
+                var headers = { "Content-Type": "application/json" };
+                if (token) {
+                    headers["X-CSRF-TOKEN"] = token;
+                }
+
+                return fetch("/api/v1/moderation/issues/flags/" + flagId + "/" + action, {
+                    method: "POST",
+                    headers: headers,
+                    body: "{}"
+                });
+            })
+            .then(function (response) {
+                if (response.status === 401 || response.status === 403) {
+                    throw new Error("You do not have permission for flag moderation decisions.");
+                }
+                if (response.status === 404) {
+                    throw new Error("Flag not found or no longer eligible for review.");
+                }
+                if (response.status === 409) {
+                    throw new Error("Flag status changed. Refresh and retry.");
+                }
+                if (!response.ok) {
+                    throw new Error("Flag moderation decision failed.");
+                }
+
+                showAlert("success", "Flag decision applied successfully.");
+                loadFlags();
+            })
+            .catch(function (error) {
+                showAlert("danger", error.message || "Flag moderation decision failed.");
+            })
+            .then(function () {
+                toggleFlagActions(flagId, false);
+            });
+    }
+
     function ensureCsrfToken() {
         if (csrfToken) {
             return Promise.resolve(csrfToken);
@@ -186,6 +312,10 @@
 
     function toggleActions(issueId, disabled) {
         queueContainer.find(".moderation-action[data-issue-id='" + issueId + "']").prop("disabled", disabled);
+    }
+
+    function toggleFlagActions(flagId, disabled) {
+        flagsContainer.find(".flag-action[data-flag-id='" + flagId + "']").prop("disabled", disabled);
     }
 
     function showAlert(type, message) {

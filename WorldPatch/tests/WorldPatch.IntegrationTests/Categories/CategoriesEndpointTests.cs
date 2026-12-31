@@ -71,15 +71,24 @@ public sealed class CategoriesEndpointTests : IClassFixture<WebApplicationFactor
 
     private sealed class FakeCategoryRepository : ICategoryRepository
     {
- public Task<IReadOnlyList<CategoryDto>> GetActiveCategoriesAsync(CancellationToken cancellationToken)
+        public Task<IReadOnlyList<CategoryDto>> GetActiveCategoriesAsync(CancellationToken cancellationToken)
         {
-     IReadOnlyList<CategoryDto> categories = new List<CategoryDto>
-     {
-         new(1, "lighting", "Street lighting", 10),
-         new(2, "sidewalks", "Sidewalks and paths", 20),
-     };
+            IReadOnlyList<CategoryDto> categories = new List<CategoryDto>
+            {
+                new(1, "lighting", "Street lighting", 10),
+                new(2, "sidewalks", "Sidewalks and paths", 20),
+            };
 
-     return Task.FromResult(categories);
+            return Task.FromResult(categories);
         }
+
+        public Task<IReadOnlyList<AdminCategoryDto>> GetAllAsync(CancellationToken cancellationToken)
+            => throw new NotSupportedException();
+
+        public Task<AdminCategoryDto> CreateAsync(CreateCategoryRequest request, CancellationToken cancellationToken)
+            => throw new NotSupportedException();
+
+        public Task<AdminCategoryDto?> UpdateAsync(int categoryId, UpdateCategoryRequest request, CancellationToken cancellationToken)
+            => throw new NotSupportedException();
     }
 }

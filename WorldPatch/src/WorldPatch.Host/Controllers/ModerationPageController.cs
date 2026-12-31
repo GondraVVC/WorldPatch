@@ -11,4 +11,11 @@ public sealed class ModerationPageController : Controller
     {
         return View();
     }
+
+    [Authorize(Roles = "Administrator")]
+    [HttpGet("moderation/categories")]
+    public IActionResult Categories()
+    {
+        return View();
+    }
 }

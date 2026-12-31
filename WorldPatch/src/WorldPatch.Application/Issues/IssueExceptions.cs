@@ -45,6 +45,15 @@ public sealed class IssueModerationConflictException : Exception
     }
 }
 
+/// <summary>Thrown when an operation targets an issue flag id that does not exist.</summary>
+public sealed class IssueFlagNotFoundException : Exception
+{
+    public IssueFlagNotFoundException(Guid flagId)
+        : base($"Issue flag '{flagId}' was not found.")
+    {
+    }
+}
+
 /// <summary>Thrown when an uploaded image exceeds the maximum allowed size.</summary>
 public sealed class IssueImageTooLargeException : Exception
 {

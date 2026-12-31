@@ -212,6 +212,24 @@ public sealed class IssuesFlagsEndpointTests : IClassFixture<WebApplicationFacto
             _flags.Add(flag);
             return Task.FromResult(flag);
         }
+
+        public Task<IReadOnlyList<ModerationIssueFlagQueueItemDto>> GetPendingQueueAsync(
+            int offset,
+            int pageSize,
+            CancellationToken cancellationToken)
+            => Task.FromResult<IReadOnlyList<ModerationIssueFlagQueueItemDto>>([]);
+
+        public Task<IssueFlagModerationStateDto?> GetModerationStateAsync(
+            Guid flagId,
+            CancellationToken cancellationToken)
+            => Task.FromResult<IssueFlagModerationStateDto?>(null);
+
+        public Task<bool> ApplyReviewDecisionAsync(
+            Guid flagId,
+            string expectedCurrentStatus,
+            string newStatus,
+            CancellationToken cancellationToken)
+            => Task.FromResult(false);
     }
 
     private sealed class TestAuthHandler : AuthenticationHandler<AuthenticationSchemeOptions>
