@@ -1,0 +1,17 @@
+.moderation-item .card-body {
+    padding: 1rem;
+}
+
+.moderation-item p {
+    white-space: pre-wrap;
+}
+
+.moderation-reason {
+    resize: vertical;
+}
+
+@media (max-width: 575.98px) {
+    .moderation-item .btn {
+        width: 100%;
+    }
+}
