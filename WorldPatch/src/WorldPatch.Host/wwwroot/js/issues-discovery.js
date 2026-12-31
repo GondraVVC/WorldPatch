@@ -277,9 +277,55 @@
             "<p class=\"mb-2\"><strong>Resolution:</strong> " + escapeHtml(detailResolution) + "</p>" +
             "<p class=\"mb-2\"><strong>Coordinates:</strong> " + detailLat + ", " + detailLng + "</p>" +
             "<h3 class=\"h6 mt-3\">Status history</h3>" +
-            "<ul class=\"mb-0\">" + historyItems + "</ul>";
+            "<ul class=\"mb-0\">" + historyItems + "</ul>" +
+            "<h3 class=\"h6 mt-3\">Comments</h3>" +
+            "<div id=\"issue-comments\" class=\"text-muted\">Loading comments...</div>";
 
         issueDetail.removeClass("d-none").html(html);
+        loadIssueComments(pick(detail, "id", "Id"));
+    }
+
+    function loadIssueComments(issueId) {
+        fetch("/api/v1/issues/" + issueId + "/comments")
+            .then(function (response) {
+                if (!response.ok) {
+                    throw new Error("request failed");
+                }
+                return response.json();
+            })
+            .then(function (comments) {
+                if (activeIssueId !== issueId) {
+                    return;
+                }
+
+                renderIssueComments(comments || []);
+            })
+            .catch(function () {
+                if (activeIssueId !== issueId) {
+                    return;
+                }
+
+                var commentsHost = $("#issue-comments");
+                commentsHost.text("Could not load comments.");
+            });
+    }
+
+    function renderIssueComments(comments) {
+        var commentsHost = $("#issue-comments");
+        if (comments.length === 0) {
+            commentsHost.text("No comments yet.");
+            return;
+        }
+
+        var rows = [];
+        for (var i = 0; i < comments.length; i++) {
+            var body = pick(comments[i], "body", "Body") || "";
+            var createdAt = pick(comments[i], "createdAtUtc", "CreatedAtUtc");
+            var createdLabel = createdAt ? new Date(createdAt).toLocaleString() : "";
+            rows.push("<li><small class=\"text-muted\">" + escapeHtml(createdLabel) + "</small><br/>" + escapeHtml(body) + "</li>");
+        }
+
+        commentsHost.html("<ul class=\"mb-0\">" + rows.join("") + "</ul>");
     }
 
     function showAlert(type, message) {

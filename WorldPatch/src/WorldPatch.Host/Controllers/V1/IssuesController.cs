@@ -23,15 +23,18 @@ public sealed class IssuesController : ControllerBase
     private readonly IIssueService _issueService;
     private readonly IIssueImageService _issueImageService;
     private readonly IIssueVoteService _issueVoteService;
+    private readonly IIssueCommentService _issueCommentService;
 
     public IssuesController(
         IIssueService issueService,
         IIssueImageService issueImageService,
-        IIssueVoteService issueVoteService)
+        IIssueVoteService issueVoteService,
+        IIssueCommentService issueCommentService)
     {
         _issueService = issueService;
         _issueImageService = issueImageService;
         _issueVoteService = issueVoteService;
+        _issueCommentService = issueCommentService;
     }
 
     /// <summary>
@@ -67,6 +70,63 @@ public sealed class IssuesController : ControllerBase
                 cancellationToken);
 
             return Ok(issues);
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(ex.Message);
+        }
+    }
+
+    /// <summary>
+    /// Returns published comments for a published issue.
+    /// </summary>
+    [HttpGet("{id:guid}/comments")]
+    [AllowAnonymous]
+    [ProducesResponseType(typeof(IReadOnlyList<IssueCommentDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<IReadOnlyList<IssueCommentDto>>> GetComments(
+        [FromRoute] Guid id,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var comments = await _issueCommentService.GetPublishedCommentsAsync(id, cancellationToken);
+            return Ok(comments);
+        }
+        catch (IssueNotFoundException)
+        {
+            return NotFound();
+        }
+    }
+
+    /// <summary>
+    /// Adds a comment to a published issue on behalf of the authenticated user.
+    /// </summary>
+    [HttpPost("{id:guid}/comments")]
+    [EnableRateLimiting("IssueWrites")]
+    [ValidateCookieAntiforgeryToken]
+    [ProducesResponseType(typeof(IssueCommentDto), StatusCodes.Status201Created)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<IssueCommentDto>> AddComment(
+        [FromRoute] Guid id,
+        [FromBody] CreateIssueCommentRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetUserId(out var userId))
+        {
+            return Unauthorized();
+        }
+
+        try
+        {
+            var comment = await _issueCommentService.AddCommentAsync(id, userId, request, cancellationToken);
+            return CreatedAtAction(nameof(GetComments), new { id }, comment);
+        }
+        catch (IssueNotFoundException)
+        {
+            return NotFound();
         }
         catch (ArgumentException ex)
         {
