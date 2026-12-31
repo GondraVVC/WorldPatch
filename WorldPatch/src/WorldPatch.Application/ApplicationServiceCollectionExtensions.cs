@@ -15,6 +15,8 @@ public static class ApplicationServiceCollectionExtensions
         services.AddScoped<IIssueImageService, IssueImageService>();
         services.AddScoped<IIssueVoteService, IssueVoteService>();
         services.AddScoped<IIssueCommentService, IssueCommentService>();
+        services.AddScoped<IIssueFollowerService, IssueFollowerService>();
+        services.AddScoped<IIssueFlagService, IssueFlagService>();
         services.AddScoped<IUserSignInService, UserSignInService>();
         return services;
     }

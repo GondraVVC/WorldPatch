@@ -32,9 +32,11 @@
     var issuesListEmpty = $("#issues-list-empty");
     var issueDetail = $("#issue-detail");
     var issueDetailEmpty = $("#issue-detail-empty");
+    var issueActionStatus = null;
     var alertBox = $("#issues-alert");
     var categoryFilter = $("#filter-category");
     var resolutionFilter = $("#filter-resolution");
+    var csrfTokenPromise = null;
 
     var defaultLat = parseFloat(mapElement.dataset.defaultLat);
     var defaultLng = parseFloat(mapElement.dataset.defaultLng);
@@ -276,13 +278,123 @@
             "<p class=\"mb-2\">" + escapeHtml(detailDescription) + "</p>" +
             "<p class=\"mb-2\"><strong>Resolution:</strong> " + escapeHtml(detailResolution) + "</p>" +
             "<p class=\"mb-2\"><strong>Coordinates:</strong> " + detailLat + ", " + detailLng + "</p>" +
+            "<h3 class=\"h6 mt-3\">Community</h3>" +
+            "<div class=\"d-flex gap-2 flex-wrap\">" +
+            "<button id=\"issue-follow-btn\" class=\"btn btn-sm btn-outline-primary\" type=\"button\">Follow</button>" +
+            "<button id=\"issue-unfollow-btn\" class=\"btn btn-sm btn-outline-secondary\" type=\"button\">Unfollow</button>" +
+            "<button id=\"issue-flag-btn\" class=\"btn btn-sm btn-outline-danger\" type=\"button\">Report abuse</button>" +
+            "</div>" +
+            "<div id=\"issue-action-status\" class=\"small text-muted mt-2\"></div>" +
             "<h3 class=\"h6 mt-3\">Status history</h3>" +
             "<ul class=\"mb-0\">" + historyItems + "</ul>" +
             "<h3 class=\"h6 mt-3\">Comments</h3>" +
             "<div id=\"issue-comments\" class=\"text-muted\">Loading comments...</div>";
 
         issueDetail.removeClass("d-none").html(html);
-        loadIssueComments(pick(detail, "id", "Id"));
+        var issueId = pick(detail, "id", "Id");
+        issueActionStatus = $("#issue-action-status");
+        bindIssueActions(issueId);
+        loadIssueComments(issueId);
+    }
+
+    function bindIssueActions(issueId) {
+        $("#issue-follow-btn").off("click").on("click", function () {
+            executeIssueAction(issueId, "POST", "/followers", null, "You are now following this issue.");
+        });
+
+        $("#issue-unfollow-btn").off("click").on("click", function () {
+            executeIssueAction(issueId, "DELETE", "/followers", null, "You are no longer following this issue.");
+        });
+
+        $("#issue-flag-btn").off("click").on("click", function () {
+            var reason = window.prompt("Why are you reporting this issue?");
+            if (reason === null) {
+                return;
+            }
+
+            executeIssueAction(issueId, "POST", "/flags", { reason: reason }, "Thanks. Your report was submitted for moderation review.");
+        });
+    }
+
+    function executeIssueAction(issueId, method, suffix, payload, successMessage) {
+        setIssueActionStatus("Submitting...", false);
+
+        sendIssueWriteRequest("/api/v1/issues/" + issueId + suffix, method, payload)
+            .then(function (response) {
+                if (response.status === 401) {
+                    setIssueActionStatus("Sign in to perform this action.", true);
+                    return;
+                }
+
+                if (response.status === 404) {
+                    setIssueActionStatus("This issue is no longer available for that action.", true);
+                    return;
+                }
+
+                if (!response.ok) {
+                    setIssueActionStatus("Could not complete the action.", true);
+                    return;
+                }
+
+                setIssueActionStatus(successMessage, false);
+            })
+            .catch(function () {
+                setIssueActionStatus("Could not complete the action.", true);
+            });
+    }
+
+    function sendIssueWriteRequest(url, method, payload) {
+        return getCsrfToken()
+            .then(function (token) {
+                var headers = {};
+                if (token) {
+                    headers["RequestVerificationToken"] = token;
+                }
+
+                if (payload) {
+                    headers["Content-Type"] = "application/json";
+                }
+
+                return fetch(url, {
+                    method: method,
+                    headers: headers,
+                    body: payload ? JSON.stringify(payload) : undefined
+                });
+            });
+    }
+
+    function getCsrfToken() {
+        if (csrfTokenPromise) {
+            return csrfTokenPromise;
+        }
+
+        csrfTokenPromise = fetch("/api/v1/account/csrf-token")
+            .then(function (response) {
+                if (!response.ok) {
+                    return null;
+                }
+
+                return response.json();
+            })
+            .then(function (payload) {
+                return payload ? (pick(payload, "requestToken", "RequestToken") || null) : null;
+            })
+            .catch(function () {
+                return null;
+            });
+
+        return csrfTokenPromise;
+    }
+
+    function setIssueActionStatus(message, isError) {
+        if (!issueActionStatus || issueActionStatus.length === 0) {
+            return;
+        }
+
+        issueActionStatus
+            .removeClass("text-muted text-danger text-success")
+            .addClass(isError ? "text-danger" : "text-success")
+            .text(message || "");
     }
 
     function loadIssueComments(issueId) {

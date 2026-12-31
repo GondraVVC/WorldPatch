@@ -24,17 +24,23 @@ public sealed class IssuesController : ControllerBase
     private readonly IIssueImageService _issueImageService;
     private readonly IIssueVoteService _issueVoteService;
     private readonly IIssueCommentService _issueCommentService;
+    private readonly IIssueFollowerService _issueFollowerService;
+    private readonly IIssueFlagService _issueFlagService;
 
     public IssuesController(
         IIssueService issueService,
         IIssueImageService issueImageService,
         IIssueVoteService issueVoteService,
-        IIssueCommentService issueCommentService)
+        IIssueCommentService issueCommentService,
+        IIssueFollowerService issueFollowerService,
+        IIssueFlagService issueFlagService)
     {
         _issueService = issueService;
         _issueImageService = issueImageService;
         _issueVoteService = issueVoteService;
         _issueCommentService = issueCommentService;
+        _issueFollowerService = issueFollowerService;
+        _issueFlagService = issueFlagService;
     }
 
     /// <summary>
@@ -70,6 +76,101 @@ public sealed class IssuesController : ControllerBase
                 cancellationToken);
 
             return Ok(issues);
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(ex.Message);
+        }
+    }
+
+    /// <summary>
+    /// Adds the authenticated user as a follower on a published issue.
+    /// Idempotent: repeating the request keeps one follow relation.
+    /// </summary>
+    [HttpPost("{id:guid}/followers")]
+    [EnableRateLimiting("IssueWrites")]
+    [ValidateCookieAntiforgeryToken]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> AddFollower(
+        [FromRoute] Guid id,
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetUserId(out var userId))
+        {
+            return Unauthorized();
+        }
+
+        try
+        {
+            await _issueFollowerService.AddFollowerAsync(id, userId, cancellationToken);
+            return NoContent();
+        }
+        catch (IssueNotFoundException)
+        {
+            return NotFound();
+        }
+    }
+
+    /// <summary>
+    /// Removes the authenticated user's follow from a published issue.
+    /// Idempotent: repeating the request remains no-op.
+    /// </summary>
+    [HttpDelete("{id:guid}/followers")]
+    [EnableRateLimiting("IssueWrites")]
+    [ValidateCookieAntiforgeryToken]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> RemoveFollower(
+        [FromRoute] Guid id,
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetUserId(out var userId))
+        {
+            return Unauthorized();
+        }
+
+        try
+        {
+            await _issueFollowerService.RemoveFollowerAsync(id, userId, cancellationToken);
+            return NoContent();
+        }
+        catch (IssueNotFoundException)
+        {
+            return NotFound();
+        }
+    }
+
+    /// <summary>
+    /// Adds an abuse report flag to a published issue.
+    /// </summary>
+    [HttpPost("{id:guid}/flags")]
+    [EnableRateLimiting("IssueWrites")]
+    [ValidateCookieAntiforgeryToken]
+    [ProducesResponseType(typeof(IssueFlagDto), StatusCodes.Status201Created)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<IssueFlagDto>> AddFlag(
+        [FromRoute] Guid id,
+        [FromBody] CreateIssueFlagRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetUserId(out var userId))
+        {
+            return Unauthorized();
+        }
+
+        try
+        {
+            var flag = await _issueFlagService.AddFlagAsync(id, userId, request, cancellationToken);
+            return StatusCode(StatusCodes.Status201Created, flag);
+        }
+        catch (IssueNotFoundException)
+        {
+            return NotFound();
         }
         catch (ArgumentException ex)
         {
