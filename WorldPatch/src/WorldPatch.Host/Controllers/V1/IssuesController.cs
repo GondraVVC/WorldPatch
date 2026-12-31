@@ -1,7 +1,9 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using WorldPatch.Application.Issues;
+using WorldPatch.Host.Security;
 
 namespace WorldPatch.Host.Controllers.V1;
 
@@ -28,10 +30,75 @@ public sealed class IssuesController : ControllerBase
     }
 
     /// <summary>
+    /// Public discovery endpoint returning only published issues within a
+    /// bounded viewport, with optional category and resolution filters.
+    /// </summary>
+    [HttpGet]
+    [AllowAnonymous]
+    [ProducesResponseType(typeof(IReadOnlyList<PublicIssueListItemDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult<IReadOnlyList<PublicIssueListItemDto>>> GetPublishedIssues(
+        [FromQuery] decimal minLatitude,
+        [FromQuery] decimal maxLatitude,
+        [FromQuery] decimal minLongitude,
+        [FromQuery] decimal maxLongitude,
+        [FromQuery] int? categoryId,
+        [FromQuery] string? resolutionStatus,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 25,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var issues = await _issueService.GetPublishedIssuesAsync(
+                minLatitude,
+                maxLatitude,
+                minLongitude,
+                maxLongitude,
+                categoryId,
+                resolutionStatus,
+                page,
+                pageSize,
+                cancellationToken);
+
+            return Ok(issues);
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(ex.Message);
+        }
+    }
+
+    /// <summary>
+    /// Public detail endpoint returning a published issue and its status
+    /// transition history.
+    /// </summary>
+    [HttpGet("{id:guid}")]
+    [AllowAnonymous]
+    [ProducesResponseType(typeof(PublicIssueDetailDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<PublicIssueDetailDto>> GetPublishedIssueDetail(
+        [FromRoute] Guid id,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var detail = await _issueService.GetPublishedIssueDetailAsync(id, cancellationToken);
+            return Ok(detail);
+        }
+        catch (IssueNotFoundException)
+        {
+            return NotFound();
+        }
+    }
+
+    /// <summary>
     /// Reports a new issue on behalf of the authenticated user. Returns the
     /// created issue, which only the reporter can see until it is published.
     /// </summary>
     [HttpPost]
+    [EnableRateLimiting("IssueWrites")]
+    [ValidateCookieAntiforgeryToken]
     [ProducesResponseType(typeof(IssueDto), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -60,6 +127,8 @@ public sealed class IssuesController : ControllerBase
     /// while the issue is still Pending; otherwise returns 403/409.
     /// </summary>
     [HttpPut("{id:guid}")]
+    [EnableRateLimiting("IssueWrites")]
+    [ValidateCookieAntiforgeryToken]
     [ProducesResponseType(typeof(IssueDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -115,16 +184,19 @@ public sealed class IssuesController : ControllerBase
     /// validated, sanitized (metadata stripped), and downscaled server-side.
     /// </summary>
     [HttpPost("{id:guid}/images")]
+    [EnableRateLimiting("IssueWrites")]
+    [ValidateCookieAntiforgeryToken]
     [ProducesResponseType(typeof(IssueImageDto), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
+    [Consumes("multipart/form-data")]
     [RequestSizeLimit(IssueImageService.MaxUploadSizeBytes)]
     public async Task<ActionResult<IssueImageDto>> UploadImage(
         [FromRoute] Guid id,
-        [FromForm] IFormFile file,
+        IFormFile file,
         CancellationToken cancellationToken)
     {
         if (!TryGetUserId(out var requestingUserId))
@@ -208,6 +280,38 @@ public sealed class IssuesController : ControllerBase
         catch (IssueNotFoundException)
         {
             return NotFound();
+        }
+    }
+
+    /// <summary>
+    /// Returns nearby published issues to help detect potential duplicates.
+    /// This endpoint is non-blocking guidance for the report flow.
+    /// </summary>
+    [HttpGet("nearby-suggestions")]
+    [AllowAnonymous]
+    [ProducesResponseType(typeof(IReadOnlyList<NearbyIssueSuggestionDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult<IReadOnlyList<NearbyIssueSuggestionDto>>> GetNearbySuggestions(
+        [FromQuery] decimal latitude,
+        [FromQuery] decimal longitude,
+        [FromQuery] int radiusMeters = 200,
+        [FromQuery] int maxResults = 5,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var suggestions = await _issueService.GetNearbyPublishedSuggestionsAsync(
+                latitude,
+                longitude,
+                radiusMeters,
+                maxResults,
+                cancellationToken);
+
+            return Ok(suggestions);
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(ex.Message);
         }
     }
 

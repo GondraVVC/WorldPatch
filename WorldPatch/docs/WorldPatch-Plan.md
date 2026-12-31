@@ -51,12 +51,13 @@ Solo part-time developer; initial Belgrade public-space pilot; web-first, Androi
 - [x] Implement create/report validation and owner-only draft/pending edit rules.
 - [ ] Implement map pin and opt-in geolocation UI.
 - [x] Add image upload limits, MIME/content verification, EXIF stripping and storage abstraction.
-- [ ] Add nearby duplicate suggestions (nonblocking).
+- [x] Add nearby duplicate suggestions (nonblocking).
 
 ### M2 implementation notes
 - Migrations: `0004_CreateIssues.sql`, `0005_CreateIssueImages.sql`, `0006_SplitIssueStatus.sql` (replaces single `Status` with `PublicationStatus` + `ResolutionStatus` per WP-014; backfills existing rows; history reshaped to `StatusType/OldValue/NewValue/Reason`), `0007_AddIssueLocationAndRowVersion.sql` (adds `Location geography` with SRID 4326 backfill + spatial index and `RowVersion rowversion`).
 - Constants: `IssuePublicationStatus` (PendingReview/Published/Rejected/Hidden) and `IssueResolutionStatus` (Open/Acknowledged/InProgress/Resolved/Reopened). Editing and image upload allowed only while `PendingReview`.
 - Endpoints: `POST /api/v1/issues`, `PUT /api/v1/issues/{id}`, `POST|GET /api/v1/issues/{id}/images`.
+- Suggestions endpoint: `GET /api/v1/issues/nearby-suggestions?latitude={lat}&longitude={lng}&radiusMeters=250&maxResults=5` returns nearby `Published` issues ordered by distance; intended as nonblocking duplicate guidance during reporting.
 - Known gaps: `GET /{id}/images` and static image files lack owner/published visibility checks; no rate limiting or antiforgery yet.
 
 ### M3 Discovery

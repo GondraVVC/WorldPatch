@@ -23,4 +23,38 @@ public interface IIssueService
         UpdateIssueRequest request,
  Guid requestingUserId,
         CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Returns published issues for public discovery within a bounded map
+    /// viewport and optional filters.
+    /// </summary>
+    Task<IReadOnlyList<PublicIssueListItemDto>> GetPublishedIssuesAsync(
+        decimal minLatitude,
+        decimal maxLatitude,
+        decimal minLongitude,
+        decimal maxLongitude,
+        int? categoryId,
+        string? resolutionStatus,
+        int page,
+        int pageSize,
+        CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Returns public detail for a published issue, including status history.
+    /// </summary>
+    /// <exception cref="IssueNotFoundException">Issue does not exist or is not publicly visible.</exception>
+    Task<PublicIssueDetailDto> GetPublishedIssueDetailAsync(
+        Guid issueId,
+        CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Returns nearby published issues to help users detect possible
+    /// duplicates before submitting a new report.
+    /// </summary>
+    Task<IReadOnlyList<NearbyIssueSuggestionDto>> GetNearbyPublishedSuggestionsAsync(
+        decimal latitude,
+        decimal longitude,
+        int radiusMeters,
+        int maxResults,
+        CancellationToken cancellationToken);
 }

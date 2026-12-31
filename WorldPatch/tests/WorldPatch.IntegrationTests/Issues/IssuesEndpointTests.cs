@@ -131,6 +131,31 @@ public sealed class IssuesEndpointTests : IClassFixture<WebApplicationFactory<Pr
      Guid issueId, string title, string description, int categoryId,
      decimal latitude, decimal longitude, byte[] expectedRowVersion, CancellationToken cancellationToken)
      => throw new NotSupportedException("Not used by these tests.");
+
+        public Task<IReadOnlyList<NearbyIssueSuggestionDto>> GetNearbyPublishedAsync(
+            decimal latitude,
+            decimal longitude,
+            int radiusMeters,
+            int maxResults,
+            CancellationToken cancellationToken)
+            => Task.FromResult<IReadOnlyList<NearbyIssueSuggestionDto>>([]);
+
+        public Task<IReadOnlyList<PublicIssueListItemDto>> GetPublishedInBoundsAsync(
+            decimal minLatitude,
+            decimal maxLatitude,
+            decimal minLongitude,
+            decimal maxLongitude,
+            int? categoryId,
+            string? resolutionStatus,
+            int offset,
+            int pageSize,
+            CancellationToken cancellationToken)
+            => Task.FromResult<IReadOnlyList<PublicIssueListItemDto>>([]);
+
+        public Task<IReadOnlyList<IssueStatusHistoryItemDto>> GetStatusHistoryAsync(
+            Guid issueId,
+            CancellationToken cancellationToken)
+            => Task.FromResult<IReadOnlyList<IssueStatusHistoryItemDto>>([]);
     }
 
     /// <summary>

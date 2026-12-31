@@ -13,11 +13,11 @@ namespace WorldPatch.Infrastructure.Issues;
 public sealed class IssueRepository : IIssueRepository
 {
     private const string InsertIssueSql =
- "INSERT INTO dbo.Issues (Id, Title, Description, CategoryId, ReportedByUserId, Latitude, Longitude) " +
+ "INSERT INTO dbo.Issues (Id, Title, Description, CategoryId, ReportedByUserId, Latitude, Longitude, Location) " +
  "OUTPUT INSERTED.Id, INSERTED.Title, INSERTED.Description, INSERTED.CategoryId, " +
  "INSERTED.ReportedByUserId, INSERTED.Latitude, INSERTED.Longitude, " +
         "       INSERTED.PublicationStatus, INSERTED.ResolutionStatus, INSERTED.CreatedAtUtc, INSERTED.UpdatedAtUtc, INSERTED.RowVersion " +
- "VALUES (@Id, @Title, @Description, @CategoryId, @ReportedByUserId, @Latitude, @Longitude);";
+ "VALUES (@Id, @Title, @Description, @CategoryId, @ReportedByUserId, @Latitude, @Longitude, geography::Point(CAST(@Latitude AS float), CAST(@Longitude AS float), 4326));";
 
     private const string InsertStatusHistorySql =
         "INSERT INTO dbo.IssueStatusHistory (IssueId, StatusType, OldValue, NewValue, Reason, ChangedByUserId) " +
@@ -32,11 +32,57 @@ public sealed class IssueRepository : IIssueRepository
     private const string UpdateIssueSql =
  "UPDATE dbo.Issues " +
  "SET Title = @Title, Description = @Description, CategoryId = @CategoryId, " +
- "    Latitude = @Latitude, Longitude = @Longitude, UpdatedAtUtc = SYSUTCDATETIME() " +
+ "    Latitude = @Latitude, Longitude = @Longitude, " +
+ "    Location = geography::Point(CAST(@Latitude AS float), CAST(@Longitude AS float), 4326), " +
+ "    UpdatedAtUtc = SYSUTCDATETIME() " +
  "OUTPUT INSERTED.Id, INSERTED.Title, INSERTED.Description, INSERTED.CategoryId, " +
         "       INSERTED.ReportedByUserId, INSERTED.Latitude, INSERTED.Longitude, " +
  "       INSERTED.PublicationStatus, INSERTED.ResolutionStatus, INSERTED.CreatedAtUtc, INSERTED.UpdatedAtUtc, INSERTED.RowVersion " +
         "WHERE Id = @Id AND RowVersion = @ExpectedRowVersion;";
+
+    private const string SelectNearbyPublishedSql =
+        "SELECT TOP (@MaxResults) " +
+        "    Id, " +
+        "    Title, " +
+        "    CategoryId, " +
+        "    Latitude, " +
+        "    Longitude, " +
+        "    Location.STDistance(geography::Point(CAST(@Latitude AS float), CAST(@Longitude AS float), 4326)) AS DistanceMeters, " +
+        "    CreatedAtUtc " +
+        "FROM dbo.Issues " +
+        "WHERE PublicationStatus = @PublishedStatus " +
+        "  AND Location.STDistance(geography::Point(CAST(@Latitude AS float), CAST(@Longitude AS float), 4326)) <= @RadiusMeters " +
+        "ORDER BY DistanceMeters ASC, CreatedAtUtc DESC;";
+
+    private const string SelectPublishedInBoundsSql =
+        "SELECT " +
+        "    Id, " +
+        "    Title, " +
+        "    CategoryId, " +
+        "    Latitude, " +
+        "    Longitude, " +
+        "    ResolutionStatus, " +
+        "    CreatedAtUtc, " +
+        "    UpdatedAtUtc " +
+        "FROM dbo.Issues " +
+        "WHERE PublicationStatus = @PublishedStatus " +
+        "  AND Latitude BETWEEN @MinLatitude AND @MaxLatitude " +
+        "  AND Longitude BETWEEN @MinLongitude AND @MaxLongitude " +
+        "  AND (@CategoryId IS NULL OR CategoryId = @CategoryId) " +
+        "  AND (@ResolutionStatus IS NULL OR ResolutionStatus = @ResolutionStatus) " +
+        "ORDER BY CreatedAtUtc DESC " +
+        "OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY;";
+
+    private const string SelectStatusHistorySql =
+        "SELECT " +
+        "    StatusType, " +
+        "    OldValue, " +
+        "    NewValue, " +
+        "    Reason, " +
+        "    ChangedAtUtc " +
+        "FROM dbo.IssueStatusHistory " +
+        "WHERE IssueId = @IssueId " +
+        "ORDER BY ChangedAtUtc DESC, Id DESC;";
 
     private readonly ISqlConnectionFactory _connectionFactory;
 
@@ -136,5 +182,78 @@ public sealed class IssueRepository : IIssueRepository
             cancellationToken: cancellationToken);
 
  return await connection.QuerySingleOrDefaultAsync<IssueDto>(command);
+    }
+
+    public async Task<IReadOnlyList<NearbyIssueSuggestionDto>> GetNearbyPublishedAsync(
+        decimal latitude,
+        decimal longitude,
+        int radiusMeters,
+        int maxResults,
+        CancellationToken cancellationToken)
+    {
+        using var connection = await _connectionFactory.CreateOpenConnectionAsync(cancellationToken);
+
+        var command = new CommandDefinition(
+            SelectNearbyPublishedSql,
+            new
+            {
+                Latitude = latitude,
+                Longitude = longitude,
+                RadiusMeters = radiusMeters,
+                MaxResults = maxResults,
+                PublishedStatus = IssuePublicationStatus.Published,
+            },
+            cancellationToken: cancellationToken);
+
+        var results = await connection.QueryAsync<NearbyIssueSuggestionDto>(command);
+        return results.ToList();
+    }
+
+    public async Task<IReadOnlyList<PublicIssueListItemDto>> GetPublishedInBoundsAsync(
+        decimal minLatitude,
+        decimal maxLatitude,
+        decimal minLongitude,
+        decimal maxLongitude,
+        int? categoryId,
+        string? resolutionStatus,
+        int offset,
+        int pageSize,
+        CancellationToken cancellationToken)
+    {
+        using var connection = await _connectionFactory.CreateOpenConnectionAsync(cancellationToken);
+
+        var command = new CommandDefinition(
+            SelectPublishedInBoundsSql,
+            new
+            {
+                PublishedStatus = IssuePublicationStatus.Published,
+                MinLatitude = minLatitude,
+                MaxLatitude = maxLatitude,
+                MinLongitude = minLongitude,
+                MaxLongitude = maxLongitude,
+                CategoryId = categoryId,
+                ResolutionStatus = resolutionStatus,
+                Offset = offset,
+                PageSize = pageSize,
+            },
+            cancellationToken: cancellationToken);
+
+        var results = await connection.QueryAsync<PublicIssueListItemDto>(command);
+        return results.ToList();
+    }
+
+    public async Task<IReadOnlyList<IssueStatusHistoryItemDto>> GetStatusHistoryAsync(
+        Guid issueId,
+        CancellationToken cancellationToken)
+    {
+        using var connection = await _connectionFactory.CreateOpenConnectionAsync(cancellationToken);
+
+        var command = new CommandDefinition(
+            SelectStatusHistorySql,
+            new { IssueId = issueId },
+            cancellationToken: cancellationToken);
+
+        var results = await connection.QueryAsync<IssueStatusHistoryItemDto>(command);
+        return results.ToList();
     }
 }

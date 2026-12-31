@@ -40,4 +40,38 @@ public interface IIssueRepository
  decimal longitude,
  byte[] expectedRowVersion,
  CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Returns nearby published issues ordered by distance from the input
+    /// point, capped to the provided maximum result count.
+    /// </summary>
+    Task<IReadOnlyList<NearbyIssueSuggestionDto>> GetNearbyPublishedAsync(
+        decimal latitude,
+        decimal longitude,
+        int radiusMeters,
+        int maxResults,
+        CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Returns published issues within the provided viewport and optional
+    /// filters, paged for public discovery.
+    /// </summary>
+    Task<IReadOnlyList<PublicIssueListItemDto>> GetPublishedInBoundsAsync(
+        decimal minLatitude,
+        decimal maxLatitude,
+        decimal minLongitude,
+        decimal maxLongitude,
+        int? categoryId,
+        string? resolutionStatus,
+        int offset,
+        int pageSize,
+        CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Returns status transition history for an issue, ordered by most recent
+    /// transition first.
+    /// </summary>
+    Task<IReadOnlyList<IssueStatusHistoryItemDto>> GetStatusHistoryAsync(
+        Guid issueId,
+        CancellationToken cancellationToken);
 }

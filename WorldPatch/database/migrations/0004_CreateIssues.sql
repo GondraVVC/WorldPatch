@@ -11,7 +11,7 @@ BEGIN
         Id UNIQUEIDENTIFIER NOT NULL CONSTRAINT PK_Issues PRIMARY KEY CONSTRAINT DF_Issues_Id DEFAULT (NEWID()),
  Title     NVARCHAR(200)    NOT NULL,
         Description      NVARCHAR(2000)   NOT NULL,
- CategoryId       INTNOT NULL CONSTRAINT FK_Issues_Categories REFERENCES dbo.Categories (Id),
+ CategoryId       INT NOT NULL CONSTRAINT FK_Issues_Categories REFERENCES dbo.Categories (Id),
         ReportedByUserId UNIQUEIDENTIFIER NOT NULL CONSTRAINT FK_Issues_Users REFERENCES dbo.Users (Id),
         Latitude  DECIMAL(9, 6)    NOT NULL,
         Longitude        DECIMAL(9, 6)    NOT NULL,

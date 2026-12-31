@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -15,6 +16,13 @@ namespace WorldPatch.Host.Controllers.V1;
 [Authorize]
 public sealed class AccountController : ControllerBase
 {
+    private readonly IAntiforgery _antiforgery;
+
+    public AccountController(IAntiforgery antiforgery)
+    {
+        _antiforgery = antiforgery;
+    }
+
     /// <summary>
     /// Returns the signed-in local user id. Requires authentication; anonymous
     /// requests receive 401.
@@ -26,5 +34,18 @@ public sealed class AccountController : ControllerBase
     {
         var userId = User.FindFirstValue("worldpatch:user_id");
  return Ok(new { userId });
+    }
+
+    /// <summary>
+    /// Issues and stores an antiforgery token for subsequent cookie-authenticated
+    /// write requests.
+    /// </summary>
+    [HttpGet("csrf-token")]
+    [ProducesResponseType(typeof(object), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    public IActionResult GetCsrfToken()
+    {
+        var tokens = _antiforgery.GetAndStoreTokens(HttpContext);
+        return Ok(new { requestToken = tokens.RequestToken });
     }
 }

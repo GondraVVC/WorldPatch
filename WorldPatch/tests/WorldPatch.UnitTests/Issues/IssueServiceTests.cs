@@ -130,4 +130,28 @@ public sealed class IssueServiceTests
         await Assert.ThrowsAsync<ArgumentException>(
             () => _sut.CreateIssueAsync(request, Guid.NewGuid(), CancellationToken.None));
     }
+
+    [Fact]
+    public async Task GetNearbyPublishedSuggestionsAsync_WithValidInputs_CallsRepository()
+    {
+        IReadOnlyList<NearbyIssueSuggestionDto> expected =
+        [
+            new NearbyIssueSuggestionDto(Guid.NewGuid(), "Nearby issue", 1, 44.8125m, 20.4612m, 25, DateTime.UtcNow),
+        ];
+
+        _repositoryMock
+            .Setup(r => r.GetNearbyPublishedAsync(44.8125m, 20.4612m, 250, 5, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(expected);
+
+        var result = await _sut.GetNearbyPublishedSuggestionsAsync(44.8125m, 20.4612m, 250, 5, CancellationToken.None);
+
+        Assert.Equal(expected, result);
+    }
+
+    [Fact]
+    public async Task GetNearbyPublishedSuggestionsAsync_WithInvalidRadius_Throws()
+    {
+        await Assert.ThrowsAsync<ArgumentException>(
+            () => _sut.GetNearbyPublishedSuggestionsAsync(44.8125m, 20.4612m, 0, 5, CancellationToken.None));
+    }
 }
