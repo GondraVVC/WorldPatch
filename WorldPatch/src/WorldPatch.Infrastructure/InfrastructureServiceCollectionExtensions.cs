@@ -31,7 +31,9 @@ public static class InfrastructureServiceCollectionExtensions
  services.AddScoped<ICategoryRepository, CategoryRepository>();
  services.AddScoped<IUserRepository, UserRepository>();
  services.AddScoped<IIssueRepository, IssueRepository>();
+        services.AddScoped<IIssueModerationRepository, IssueModerationRepository>();
         services.AddScoped<IIssueImageRepository, IssueImageRepository>();
+        services.AddScoped<IIssueVoteRepository, IssueVoteRepository>();
         services.AddSingleton<IImageStorage, LocalDiskImageStorage>();
 
  return services;

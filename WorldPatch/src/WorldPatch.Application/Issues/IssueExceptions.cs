@@ -36,6 +36,15 @@ public sealed class IssueConcurrencyException : Exception
     }
 }
 
+/// <summary>Thrown when a moderation state transition is invalid for the current issue status.</summary>
+public sealed class IssueModerationConflictException : Exception
+{
+    public IssueModerationConflictException(string message)
+        : base(message)
+    {
+    }
+}
+
 /// <summary>Thrown when an uploaded image exceeds the maximum allowed size.</summary>
 public sealed class IssueImageTooLargeException : Exception
 {

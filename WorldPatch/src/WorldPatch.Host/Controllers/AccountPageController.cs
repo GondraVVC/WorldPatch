@@ -52,6 +52,8 @@ public sealed class AccountPageController : Controller
             {
                 new Claim("worldpatch:user_id", user.Id.ToString()),
                 new Claim(ClaimTypes.Name, user.DisplayName),
+                new Claim(ClaimTypes.Role, "Moderator"),
+                new Claim(ClaimTypes.Role, "Administrator"),
             };
 
             var identity = new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme);

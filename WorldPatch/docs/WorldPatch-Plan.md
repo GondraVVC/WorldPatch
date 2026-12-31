@@ -67,13 +67,13 @@ Solo part-time developer; initial Belgrade public-space pilot; web-first, Androi
 - [ ] Verify unpublished issue IDs never resolve publicly.
 
 ### M4 Community
-- [ ] Add vote insert/delete with unique constraint and idempotency.
+- [x] Add vote insert/delete with unique constraint and idempotency.
 - [ ] Add moderated comments and follow/unfollow.
 - [ ] Add abuse reporting, rate limits and ownership tests.
 
 ### M5 Moderation
-- [ ] Add moderator review queue, approve/reject/hide actions.
-- [ ] Add state transition validation, audit and evidence handling.
+- [~] Add moderator review queue, approve/reject/hide actions. (Done: API queue + approve/reject/hide endpoints with role gating and persistence. Open: moderator UI.)
+- [~] Add state transition validation, audit and evidence handling. (Done: transition precondition validation + immutable ModerationActions and IssueStatusHistory writes. Open: evidence attachment.)
 - [ ] Add admin category management and basic user moderation.
 
 ### M6 Beta

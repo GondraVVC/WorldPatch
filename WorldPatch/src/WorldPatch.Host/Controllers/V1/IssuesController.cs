@@ -22,11 +22,16 @@ public sealed class IssuesController : ControllerBase
 {
     private readonly IIssueService _issueService;
     private readonly IIssueImageService _issueImageService;
+    private readonly IIssueVoteService _issueVoteService;
 
-    public IssuesController(IIssueService issueService, IIssueImageService issueImageService)
+    public IssuesController(
+        IIssueService issueService,
+        IIssueImageService issueImageService,
+        IIssueVoteService issueVoteService)
     {
         _issueService = issueService;
         _issueImageService = issueImageService;
+        _issueVoteService = issueVoteService;
     }
 
     /// <summary>
@@ -66,6 +71,66 @@ public sealed class IssuesController : ControllerBase
         catch (ArgumentException ex)
         {
             return BadRequest(ex.Message);
+        }
+    }
+
+    /// <summary>
+    /// Adds the authenticated user's vote to a published issue.
+    /// Idempotent: repeating the request keeps one vote.
+    /// </summary>
+    [HttpPost("{id:guid}/votes")]
+    [EnableRateLimiting("IssueWrites")]
+    [ValidateCookieAntiforgeryToken]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> AddVote(
+        [FromRoute] Guid id,
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetUserId(out var userId))
+        {
+            return Unauthorized();
+        }
+
+        try
+        {
+            await _issueVoteService.AddVoteAsync(id, userId, cancellationToken);
+            return NoContent();
+        }
+        catch (IssueNotFoundException)
+        {
+            return NotFound();
+        }
+    }
+
+    /// <summary>
+    /// Removes the authenticated user's vote from a published issue.
+    /// Idempotent: repeating the request remains no-op.
+    /// </summary>
+    [HttpDelete("{id:guid}/votes")]
+    [EnableRateLimiting("IssueWrites")]
+    [ValidateCookieAntiforgeryToken]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> RemoveVote(
+        [FromRoute] Guid id,
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetUserId(out var userId))
+        {
+            return Unauthorized();
+        }
+
+        try
+        {
+            await _issueVoteService.RemoveVoteAsync(id, userId, cancellationToken);
+            return NoContent();
+        }
+        catch (IssueNotFoundException)
+        {
+            return NotFound();
         }
     }
 
